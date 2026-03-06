@@ -4,7 +4,8 @@ const MUSCLE_ICONS = {
   'Pectoraux': 'accessibility_new',
   'Dos': 'fitness_center',
   'Jambes': 'directions_run',
-  'Bras': 'front_hand',
+  'Biceps': 'front_hand',
+  'Triceps': 'straighten',
   'Épaules': 'self_improvement',
   'Abdos': 'sports_gymnastics',
   'Cardio': 'monitor_heart',
@@ -29,6 +30,13 @@ function showPage(pageId) {
   $$('.page-view').forEach((el) => el.classList.add('hidden'));
   const page = $(`#page-${pageId}`);
   if (page) page.classList.remove('hidden');
+
+  const navBar = $('nav.fixed');
+  if (pageId === 'session') {
+    navBar.classList.add('hidden');
+  } else {
+    navBar.classList.remove('hidden');
+  }
 
   $$('[data-nav]').forEach((el) => {
     const isActive = el.dataset.nav === pageId;
@@ -70,9 +78,6 @@ async function renderHome() {
 
   for (let i = 1; i <= 7; i++) {
     const dayIdx = i % 7;
-    const d = new Date();
-    d.setDate(d.getDate() - (today - dayIdx + 7) % 7 + (dayIdx >= today ? 0 : 0));
-
     const offset = dayIdx - today;
     const date = new Date();
     date.setDate(date.getDate() + offset);
@@ -98,15 +103,91 @@ async function renderHome() {
   if (plan && !plan.isRest) {
     $('#home-workout-label').textContent = plan.label;
     $('#home-workout-type').textContent = SESSION_TYPE_LABELS[plan.sessionType] || plan.sessionType;
-    $('#home-start-btn').onclick = () => startWorkoutSession(plan);
+    const btn = $('#home-start-btn');
+    btn.classList.remove('opacity-50');
+    btn.onclick = () => startWorkoutSession(plan);
   } else {
     $('#home-workout-label').textContent = 'Jour de repos';
     $('#home-workout-type').textContent = 'Récupération active';
     $('#home-start-btn').classList.add('opacity-50');
+    $('#home-start-btn').onclick = null;
   }
 
   $('#home-weight').textContent = user.weight || '—';
   $('#home-streak').textContent = user.streakDays || 0;
+
+  $('#home-weight-card').onclick = () => openWeightModal();
+}
+
+// ── WEIGHT TRACKING ──
+
+function openWeightModal() {
+  const modal = $('#weight-modal');
+  modal.classList.remove('hidden');
+
+  DB.getUser().then((user) => {
+    $('#weight-input').value = user?.weight || 75;
+  });
+
+  DB.getWeightHistory().then((history) => {
+    renderWeightMiniChart(history);
+  });
+
+  $('#weight-save-btn').onclick = async () => {
+    const val = parseFloat($('#weight-input').value);
+    if (!val || val < 20 || val > 300) return;
+    await DB.logWeight(val);
+    modal.classList.add('hidden');
+    showToast(`Poids enregistré : ${val} kg`, 'info');
+    renderHome();
+    if (!$('#page-profile').classList.contains('hidden')) renderProfile();
+  };
+
+  $('#weight-modal-close').onclick = () => modal.classList.add('hidden');
+
+  const minusBtn = $('#weight-minus');
+  const plusBtn = $('#weight-plus');
+  const input = $('#weight-input');
+  minusBtn.onclick = () => { input.value = (parseFloat(input.value) - 0.1).toFixed(1); };
+  plusBtn.onclick = () => { input.value = (parseFloat(input.value) + 0.1).toFixed(1); };
+}
+
+function renderWeightMiniChart(history) {
+  const ctx = $('#weight-mini-chart');
+  if (!ctx) return;
+  if (window._weightMiniChart) window._weightMiniChart.destroy();
+
+  if (history.length < 2) {
+    ctx.parentElement.querySelector('.weight-chart-placeholder')?.classList.remove('hidden');
+    return;
+  }
+  ctx.parentElement.querySelector('.weight-chart-placeholder')?.classList.add('hidden');
+
+  window._weightMiniChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: history.map((h) => h.date.slice(5)),
+      datasets: [{
+        data: history.map((h) => h.weight),
+        borderColor: '#ec7f13',
+        backgroundColor: 'rgba(236,127,19,0.1)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 2,
+        pointBackgroundColor: '#ec7f13',
+        borderWidth: 2,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(100,116,139,0.1)' } },
+      },
+    },
+  });
 }
 
 // ── PLANNING PAGE ──
@@ -125,7 +206,7 @@ async function renderPlanning() {
   for (const plan of plans) {
     const isToday = plan.dayOfWeek === today;
     const div = document.createElement('div');
-    div.className = `flex items-center gap-4 bg-white dark:bg-slate-900 rounded-xl p-3 shadow-sm border ${isToday ? 'border-primary' : 'border-slate-100 dark:border-slate-800'} relative overflow-hidden transition-all`;
+    div.className = `flex items-center gap-4 bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border ${isToday ? 'border-primary' : 'border-slate-100 dark:border-slate-800'} relative overflow-hidden transition-all active:scale-[0.98]`;
 
     if (isToday) div.innerHTML += '<div class="absolute left-0 top-0 bottom-0 w-1 bg-primary"></div>';
 
@@ -133,17 +214,18 @@ async function renderPlanning() {
     const iconBg = plan.isRest ? 'bg-slate-100 dark:bg-slate-800 text-slate-500' : 'bg-primary/10 text-primary';
 
     div.innerHTML += `
-      <div class="flex items-center justify-center rounded-lg ${iconBg} shrink-0 size-12">
+      <div class="flex items-center justify-center rounded-xl ${iconBg} shrink-0 size-12">
         <span class="material-symbols-outlined">${icon}</span>
       </div>
-      <div class="flex flex-col justify-center flex-1">
+      <div class="flex flex-col justify-center flex-1 min-w-0">
         <p class="text-base ${isToday ? 'font-bold' : 'font-medium'} leading-normal line-clamp-1">
           ${DAYS_FULL[plan.dayOfWeek]}
           ${isToday ? '<span class="ml-2 text-[10px] bg-primary/20 text-primary px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Auj.</span>' : ''}
         </p>
         <p class="text-sm font-normal leading-normal text-slate-500 dark:text-slate-400 line-clamp-1">${plan.label}</p>
+        ${!plan.isRest ? `<span class="text-[10px] text-slate-600 dark:text-slate-500 mt-0.5">${SESSION_TYPE_LABELS[plan.sessionType] || ''}</span>` : ''}
       </div>
-      <button class="shrink-0 flex size-8 items-center justify-center text-slate-400 hover:text-primary transition-colors plan-edit-btn" data-day="${plan.dayOfWeek}">
+      <button class="shrink-0 flex size-10 items-center justify-center text-slate-400 hover:text-primary transition-colors rounded-full hover:bg-primary/10 plan-edit-btn" data-day="${plan.dayOfWeek}">
         <span class="material-symbols-outlined text-[20px]">edit</span>
       </button>
     `;
@@ -160,7 +242,10 @@ async function renderPlanning() {
   }
 
   $$('.plan-edit-btn').forEach((btn) => {
-    btn.addEventListener('click', () => openPlanEditor(parseInt(btn.dataset.day)));
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPlanEditor(parseInt(btn.dataset.day));
+    });
   });
 }
 
@@ -195,23 +280,26 @@ let currentMuscleFilter = null;
 
 async function renderExercises() {
   const exercises = await DB.getAll('exercises');
-  const groups = [...new Set(exercises.map((e) => e.muscleGroup))];
+  const groupOrder = ['Pectoraux', 'Dos', 'Épaules', 'Jambes', 'Biceps', 'Triceps', 'Abdos', 'Cardio'];
+  const groups = groupOrder.filter((g) => exercises.some((e) => e.muscleGroup === g));
 
   const filtersContainer = $('#exercises-filters');
   filtersContainer.innerHTML = '';
 
   const allBtn = document.createElement('button');
-  allBtn.className = 'snap-start shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition-colors ' +
-    (!currentMuscleFilter ? 'bg-primary text-white' : 'bg-black/5 dark:bg-white/5 text-slate-700 dark:text-slate-300');
+  allBtn.className = 'snap-start shrink-0 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ' +
+    (!currentMuscleFilter ? 'bg-primary text-white shadow-md shadow-primary/20' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
   allBtn.textContent = 'Tous';
   allBtn.onclick = () => { currentMuscleFilter = null; renderExercises(); };
   filtersContainer.appendChild(allBtn);
 
   for (const group of groups) {
+    const icon = MUSCLE_ICONS[group] || 'fitness_center';
     const btn = document.createElement('button');
-    btn.className = 'snap-start shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition-colors ' +
-      (currentMuscleFilter === group ? 'bg-primary text-white' : 'bg-black/5 dark:bg-white/5 text-slate-700 dark:text-slate-300');
-    btn.textContent = group;
+    const count = exercises.filter((e) => e.muscleGroup === group).length;
+    btn.className = 'snap-start shrink-0 px-4 py-2.5 rounded-full text-sm font-semibold transition-all flex items-center gap-1.5 ' +
+      (currentMuscleFilter === group ? 'bg-primary text-white shadow-md shadow-primary/20' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+    btn.innerHTML = `<span class="material-symbols-outlined text-[16px]">${icon}</span> ${group} <span class="text-[10px] opacity-60">${count}</span>`;
     btn.onclick = () => { currentMuscleFilter = group; renderExercises(); };
     filtersContainer.appendChild(btn);
   }
@@ -221,60 +309,141 @@ async function renderExercises() {
   const listContainer = $('#exercises-list');
   listContainer.innerHTML = '';
 
+  if (currentMuscleFilter) {
+    const headerDiv = document.createElement('div');
+    headerDiv.className = 'flex items-center gap-2 mb-2';
+    headerDiv.innerHTML = `
+      <span class="material-symbols-outlined text-primary">${MUSCLE_ICONS[currentMuscleFilter] || 'fitness_center'}</span>
+      <h2 class="font-bold text-lg">${currentMuscleFilter}</h2>
+      <span class="text-sm text-slate-500 ml-auto">${filtered.length} exercices</span>
+    `;
+    listContainer.appendChild(headerDiv);
+  }
+
   for (const ex of filtered) {
     const div = document.createElement('div');
-    div.className = 'flex items-center gap-4 p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 active:scale-[0.98] transition-transform cursor-pointer';
+    div.className = 'flex items-start gap-3 p-3 rounded-xl bg-slate-900/50 border border-slate-800 active:scale-[0.98] transition-all cursor-pointer hover:border-primary/30';
 
     const icon = MUSCLE_ICONS[ex.muscleGroup] || 'fitness_center';
     const diffClass = DIFFICULTY_COLORS[ex.difficulty] || 'bg-slate-500/20 text-slate-400';
+    const typeIcon = ex.type === 'cardio' ? 'monitor_heart' : 'fitness_center';
+    const typeColor = ex.type === 'cardio' ? 'text-blue-400' : 'text-primary';
 
     div.innerHTML = `
-      <div class="w-14 h-14 rounded-lg overflow-hidden shrink-0 bg-primary/10 flex items-center justify-center">
-        <span class="material-symbols-outlined text-primary text-2xl">${icon}</span>
+      <div class="w-12 h-12 rounded-xl shrink-0 bg-primary/10 flex items-center justify-center">
+        <span class="material-symbols-outlined text-primary text-xl">${icon}</span>
       </div>
       <div class="flex-1 min-w-0">
-        <h3 class="font-bold text-base truncate mb-1">${ex.name}</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mb-1 truncate">${ex.equipment} • ${ex.muscleGroup}</p>
-        <span class="px-2 py-0.5 rounded text-xs font-semibold ${diffClass}">${ex.difficulty}</span>
+        <div class="flex items-center gap-2 mb-0.5">
+          <h3 class="font-bold text-[15px] truncate">${ex.name}</h3>
+        </div>
+        <p class="text-xs text-slate-500 mb-1.5">${ex.equipment}${ex.secondaryMuscles ? ' • ' + ex.secondaryMuscles : ''}</p>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${diffClass}">${ex.difficulty}</span>
+          <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-700 ${typeColor}">${ex.type === 'cardio' ? 'Cardio' : ex.muscleGroup}</span>
+        </div>
       </div>
-      <span class="text-xs text-slate-400 uppercase font-bold">${ex.type}</span>
     `;
 
+    div.onclick = () => showExerciseDetail(ex);
     listContainer.appendChild(div);
   }
+}
+
+function showExerciseDetail(ex) {
+  const modal = $('#exercise-detail-modal');
+  modal.classList.remove('hidden');
+
+  const icon = MUSCLE_ICONS[ex.muscleGroup] || 'fitness_center';
+  const diffClass = DIFFICULTY_COLORS[ex.difficulty] || 'bg-slate-500/20 text-slate-400';
+
+  $('#exercise-detail-content').innerHTML = `
+    <div class="flex items-center gap-4 mb-6">
+      <div class="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+        <span class="material-symbols-outlined text-primary text-3xl">${icon}</span>
+      </div>
+      <div class="flex-1">
+        <h3 class="font-bold text-xl">${ex.name}</h3>
+        <p class="text-sm text-slate-400">${ex.equipment}</p>
+      </div>
+    </div>
+    <div class="flex gap-2 mb-5 flex-wrap">
+      <span class="px-3 py-1 rounded-full text-xs font-semibold ${diffClass}">${ex.difficulty}</span>
+      <span class="px-3 py-1 rounded-full text-xs font-semibold bg-primary/20 text-primary">${ex.muscleGroup}</span>
+      ${ex.secondaryMuscles ? `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-700 text-slate-300">${ex.secondaryMuscles}</span>` : ''}
+    </div>
+    ${ex.description ? `
+      <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700">
+        <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Comment faire</h4>
+        <p class="text-sm text-slate-300 leading-relaxed">${ex.description}</p>
+      </div>
+    ` : ''}
+    <div class="mt-4" id="exercise-detail-history"></div>
+  `;
+
+  if (ex.type === 'muscu') {
+    DB.getMaxWeightHistory(ex.id).then((history) => {
+      const container = $('#exercise-detail-history');
+      if (history.length > 0) {
+        container.innerHTML = `
+          <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Historique poids max</h4>
+          <div class="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
+            ${history.slice(-6).map((h) => `
+              <div class="shrink-0 bg-slate-800 rounded-lg px-3 py-2 text-center min-w-[60px]">
+                <p class="text-primary font-bold">${h.weight}kg</p>
+                <p class="text-[10px] text-slate-500">${h.date.slice(5)}</p>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+    });
+  }
+
+  $('#exercise-detail-close').onclick = () => modal.classList.add('hidden');
 }
 
 function setupExerciseSearch() {
   const input = $('#exercise-search');
   if (!input) return;
-  input.addEventListener('input', async () => {
-    const query = input.value.toLowerCase().trim();
-    const all = await DB.getAll('exercises');
-    const filtered = query
-      ? all.filter((e) => e.name.toLowerCase().includes(query) || e.muscleGroup.toLowerCase().includes(query))
-      : (currentMuscleFilter ? all.filter((e) => e.muscleGroup === currentMuscleFilter) : all);
 
-    const listContainer = $('#exercises-list');
-    listContainer.innerHTML = '';
+  let debounceTimer;
+  input.addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(async () => {
+      const query = input.value.toLowerCase().trim();
+      if (!query) { renderExercises(); return; }
 
-    for (const ex of filtered) {
-      const icon = MUSCLE_ICONS[ex.muscleGroup] || 'fitness_center';
-      const diffClass = DIFFICULTY_COLORS[ex.difficulty] || 'bg-slate-500/20 text-slate-400';
-      const div = document.createElement('div');
-      div.className = 'flex items-center gap-4 p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10';
-      div.innerHTML = `
-        <div class="w-14 h-14 rounded-lg shrink-0 bg-primary/10 flex items-center justify-center">
-          <span class="material-symbols-outlined text-primary text-2xl">${icon}</span>
-        </div>
-        <div class="flex-1 min-w-0">
-          <h3 class="font-bold text-base truncate mb-1">${ex.name}</h3>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-1 truncate">${ex.equipment} • ${ex.muscleGroup}</p>
-          <span class="px-2 py-0.5 rounded text-xs font-semibold ${diffClass}">${ex.difficulty}</span>
-        </div>
-        <span class="text-xs text-slate-400 uppercase font-bold">${ex.type}</span>
-      `;
-      listContainer.appendChild(div);
-    }
+      const all = await DB.getAll('exercises');
+      const filtered = all.filter((e) =>
+        e.name.toLowerCase().includes(query) ||
+        e.muscleGroup.toLowerCase().includes(query) ||
+        e.equipment.toLowerCase().includes(query) ||
+        (e.secondaryMuscles || '').toLowerCase().includes(query)
+      );
+
+      const listContainer = $('#exercises-list');
+      listContainer.innerHTML = `<p class="text-sm text-slate-500 mb-2">${filtered.length} résultat(s) pour "${query}"</p>`;
+
+      for (const ex of filtered) {
+        const icon = MUSCLE_ICONS[ex.muscleGroup] || 'fitness_center';
+        const diffClass = DIFFICULTY_COLORS[ex.difficulty] || 'bg-slate-500/20 text-slate-400';
+        const div = document.createElement('div');
+        div.className = 'flex items-start gap-3 p-3 rounded-xl bg-slate-900/50 border border-slate-800 cursor-pointer active:scale-[0.98] transition-all';
+        div.innerHTML = `
+          <div class="w-12 h-12 rounded-xl shrink-0 bg-primary/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-primary text-xl">${icon}</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <h3 class="font-bold text-[15px] truncate">${ex.name}</h3>
+            <p class="text-xs text-slate-500 mb-1">${ex.equipment} • ${ex.muscleGroup}</p>
+            <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${diffClass}">${ex.difficulty}</span>
+          </div>
+        `;
+        div.onclick = () => showExerciseDetail(ex);
+        listContainer.appendChild(div);
+      }
+    }, 200);
   });
 }
 
@@ -344,58 +513,68 @@ function renderSession() {
 
     if (isCardio) {
       setsHTML = `
-        <div class="flex gap-3 items-center px-2 py-2">
-          <label class="flex flex-col gap-1 flex-1">
-            <span class="text-xs text-slate-500 uppercase">Durée (min)</span>
-            <input type="number" class="w-full text-center bg-background-light dark:bg-background-dark border border-slate-600 rounded-lg py-2 text-base font-medium focus:ring-primary focus:border-primary cardio-duration" data-exid="${ex.id}" value="${sets[0].duration}" min="0">
+        <div class="flex gap-3 items-end px-4 py-3">
+          <label class="flex flex-col gap-1.5 flex-1">
+            <span class="text-[11px] text-slate-500 uppercase font-medium tracking-wide">Durée (min)</span>
+            <input type="number" inputmode="numeric" class="w-full text-center bg-slate-900 border border-slate-700 rounded-xl py-3 text-lg font-bold focus:ring-primary focus:border-primary cardio-duration" data-exid="${ex.id}" value="${sets[0].duration}" min="0">
           </label>
-          <label class="flex flex-col gap-1 flex-1">
-            <span class="text-xs text-slate-500 uppercase">Intensité (1-10)</span>
-            <input type="number" class="w-full text-center bg-background-light dark:bg-background-dark border border-slate-600 rounded-lg py-2 text-base font-medium focus:ring-primary focus:border-primary cardio-intensity" data-exid="${ex.id}" value="${sets[0].intensity}" min="1" max="10">
+          <label class="flex flex-col gap-1.5 flex-1">
+            <span class="text-[11px] text-slate-500 uppercase font-medium tracking-wide">Intensité /10</span>
+            <input type="number" inputmode="numeric" class="w-full text-center bg-slate-900 border border-slate-700 rounded-xl py-3 text-lg font-bold focus:ring-primary focus:border-primary cardio-intensity" data-exid="${ex.id}" value="${sets[0].intensity}" min="1" max="10">
           </label>
-          <button class="session-validate-cardio mt-4 p-2 rounded-full transition-colors ${sets[0].completed ? 'text-primary' : 'text-slate-500 hover:text-primary'}" data-exid="${ex.id}">
-            <span class="material-symbols-outlined text-2xl">check_circle</span>
+          <button class="session-validate-cardio shrink-0 h-[52px] w-[52px] rounded-xl flex items-center justify-center transition-all ${sets[0].completed ? 'bg-primary text-white' : 'bg-slate-800 text-slate-500 hover:bg-primary/20 hover:text-primary'}" data-exid="${ex.id}">
+            <span class="material-symbols-outlined text-2xl">check</span>
           </button>
         </div>
       `;
     } else {
-      setsHTML = sets.map((s, idx) => `
-        <div class="flex items-center px-2 py-2 ${s.completed ? 'bg-primary/5' : ''} ${idx > 0 ? 'border-t border-slate-800/30' : ''}">
-          <div class="w-10 flex justify-center">
-            <div class="flex h-7 w-7 items-center justify-center rounded-full ${s.completed ? 'bg-primary text-white' : 'border border-slate-600 text-slate-500'} font-bold text-xs">
+      setsHTML += `
+        <div class="grid grid-cols-[40px_1fr_1fr_48px] gap-2 px-4 py-1.5 text-[10px] text-slate-600 uppercase font-bold tracking-wider">
+          <span>Série</span><span class="text-center">Poids (kg)</span><span class="text-center">Reps</span><span></span>
+        </div>
+      `;
+
+      setsHTML += sets.map((s, idx) => `
+        <div class="grid grid-cols-[40px_1fr_1fr_48px] gap-2 items-center px-4 py-1.5 ${s.completed ? 'bg-primary/5' : ''}">
+          <div class="flex justify-center">
+            <div class="flex h-8 w-8 items-center justify-center rounded-lg ${s.completed ? 'bg-primary text-white' : 'bg-slate-800 text-slate-500'} font-bold text-xs">
               ${idx + 1}
             </div>
           </div>
-          <div class="flex-1 flex gap-2 justify-center">
-            <input type="number" class="w-16 text-center bg-background-light dark:bg-background-dark border border-slate-600 rounded-lg py-1.5 text-sm font-medium focus:ring-primary focus:border-primary set-weight" data-exid="${ex.id}" data-set="${idx}" value="${s.weight}" placeholder="kg" min="0">
-            <span class="text-slate-500 self-center">×</span>
-            <input type="number" class="w-16 text-center bg-background-light dark:bg-background-dark border border-slate-600 rounded-lg py-1.5 text-sm font-medium focus:ring-primary focus:border-primary set-reps" data-exid="${ex.id}" data-set="${idx}" value="${s.reps}" placeholder="reps" min="0">
-          </div>
-          <button class="session-validate-set p-1 rounded-full transition-colors ${s.completed ? 'text-primary' : 'text-slate-500 hover:text-primary'}" data-exid="${ex.id}" data-set="${idx}">
-            <span class="material-symbols-outlined text-xl">check_circle</span>
+          <input type="number" inputmode="decimal" class="w-full text-center bg-slate-900 border border-slate-700 rounded-xl py-3 text-base font-bold focus:ring-primary focus:border-primary set-weight" data-exid="${ex.id}" data-set="${idx}" value="${s.weight}" placeholder="0" min="0">
+          <input type="number" inputmode="numeric" class="w-full text-center bg-slate-900 border border-slate-700 rounded-xl py-3 text-base font-bold focus:ring-primary focus:border-primary set-reps" data-exid="${ex.id}" data-set="${idx}" value="${s.reps}" placeholder="0" min="0">
+          <button class="session-validate-set h-[48px] w-[48px] rounded-xl flex items-center justify-center transition-all ${s.completed ? 'bg-primary text-white' : 'bg-slate-800 text-slate-500 hover:bg-primary/20 hover:text-primary'}" data-exid="${ex.id}" data-set="${idx}">
+            <span class="material-symbols-outlined text-xl">check</span>
           </button>
         </div>
       `).join('');
 
       setsHTML += `
-        <button class="w-full py-2 text-primary text-sm font-medium hover:bg-primary/5 transition-colors session-add-set flex items-center justify-center gap-1" data-exid="${ex.id}">
+        <button class="w-full py-3 text-primary text-sm font-semibold hover:bg-primary/5 transition-colors session-add-set flex items-center justify-center gap-1 border-t border-slate-800/30" data-exid="${ex.id}">
           <span class="material-symbols-outlined text-sm">add</span> Ajouter série
         </button>
       `;
     }
 
     const allDone = sets.every((s) => s.completed);
+    const completedCount = sets.filter((s) => s.completed).length;
 
     const exDiv = document.createElement('div');
-    exDiv.className = `rounded-xl border ${allDone ? 'border-primary/30 bg-primary/5' : 'border-slate-700'} overflow-hidden`;
+    exDiv.className = `rounded-2xl border ${allDone ? 'border-primary/40 bg-primary/5' : 'border-slate-700/50'} overflow-hidden`;
     exDiv.innerHTML = `
-      <div class="flex items-center gap-3 p-3 ${allDone ? 'bg-primary/10' : 'bg-slate-800/50'}">
-        <div class="size-10 rounded-lg bg-primary/20 flex items-center justify-center">
+      <div class="flex items-center gap-3 p-4 ${allDone ? 'bg-primary/10' : 'bg-slate-800/30'}">
+        <div class="size-11 rounded-xl bg-primary/20 flex items-center justify-center">
           <span class="material-symbols-outlined text-primary">${icon}</span>
         </div>
-        <div class="flex-1">
-          <h4 class="font-bold text-sm">${ex.name}</h4>
-          <p class="text-xs text-slate-500">${ex.equipment} ${allDone ? '✓ Terminé' : ''}</p>
+        <div class="flex-1 min-w-0">
+          <h4 class="font-bold text-[15px] truncate">${ex.name}</h4>
+          <p class="text-[11px] text-slate-500">${ex.equipment}${ex.secondaryMuscles ? ' • ' + ex.secondaryMuscles : ''}</p>
+        </div>
+        <div class="text-right shrink-0">
+          ${allDone
+            ? '<span class="text-primary text-xs font-bold flex items-center gap-1"><span class="material-symbols-outlined text-sm">check_circle</span> OK</span>'
+            : `<span class="text-xs text-slate-500">${completedCount}/${sets.length}</span>`
+          }
         </div>
       </div>
       ${setsHTML}
@@ -404,6 +583,10 @@ function renderSession() {
     container.appendChild(exDiv);
   }
 
+  bindSessionEvents();
+}
+
+function bindSessionEvents() {
   $$('.session-validate-set').forEach((btn) => {
     btn.addEventListener('click', () => validateSet(parseInt(btn.dataset.exid), parseInt(btn.dataset.set)));
   });
@@ -472,7 +655,7 @@ async function validateSet(exId, setIdx) {
     const ex = activeSession.exercises.find((e) => e.id === exId);
     const prXP = await XP.rewardPR(ex.name);
     await XP.addXPToUser(prXP);
-    showToast(`🏆 Nouveau record ! +${prXP} XP`, 'pr');
+    showToast(`Nouveau record ! +${prXP} XP`, 'pr');
   }
 
   showToast(`+${xpEarned} XP`, 'xp');
@@ -517,7 +700,7 @@ function startRestTimer() {
     restSeconds--;
     const m = String(Math.floor(restSeconds / 60)).padStart(2, '0');
     const s = String(restSeconds % 60).padStart(2, '0');
-    btn.innerHTML = `<span class="material-symbols-outlined text-sm">timer</span> Repos : ${m}:${s}`;
+    btn.innerHTML = `<span class="material-symbols-outlined text-sm">timer</span> ${m}:${s}`;
 
     if (restSeconds <= 0) {
       clearInterval(restTimer);
@@ -525,7 +708,7 @@ function startRestTimer() {
       btn.classList.remove('bg-primary', 'text-white');
       btn.classList.add('bg-primary/20', 'text-primary');
       btn.innerHTML = '<span class="material-symbols-outlined text-sm">timer</span> Repos : 01:30';
-      showToast('⏰ Repos terminé !', 'info');
+      showToast('Repos terminé !', 'info');
     }
   }, 1000);
 }
@@ -612,7 +795,7 @@ async function renderProfile() {
 
   $('#profile-name').textContent = user.name;
   $('#profile-level').textContent = `Niveau ${xpInfo.currentLevel} — ${title}`;
-  $('#profile-weight').textContent = user.weight || '—';
+  $('#profile-weight-val').textContent = user.weight || '—';
   $('#profile-streak').textContent = user.streakDays || 0;
 
   const sessions = await DB.getRecentSessions(90);
@@ -623,8 +806,11 @@ async function renderProfile() {
   $('#profile-xp-bar').style.width = `${xpInfo.percent}%`;
   $('#profile-xp-text').textContent = `${user.totalXP} / ${xpInfo.nextLevelXP} XP`;
 
+  await renderWeightChart();
   await renderPRs();
   await renderProgressChart();
+
+  $('#profile-weight-card').onclick = () => openWeightModal();
 
   $('#profile-edit-btn').onclick = () => {
     const modal = $('#profile-edit-modal');
@@ -638,6 +824,7 @@ async function renderProfile() {
       user.weight = parseFloat($('#edit-weight').value) || 75;
       user.height = parseFloat($('#edit-height').value) || 175;
       await DB.saveUser(user);
+      await DB.logWeight(user.weight);
       modal.classList.add('hidden');
       renderProfile();
       renderHome();
@@ -645,6 +832,52 @@ async function renderProfile() {
 
     $('#profile-edit-close').onclick = () => modal.classList.add('hidden');
   };
+}
+
+async function renderWeightChart() {
+  const history = await DB.getWeightHistory();
+  const ctx = $('#weight-chart');
+  if (window._weightChartInstance) window._weightChartInstance.destroy();
+
+  if (history.length < 2) {
+    $('#weight-chart-empty').classList.remove('hidden');
+    return;
+  }
+  $('#weight-chart-empty').classList.add('hidden');
+
+  const first = history[0].weight;
+  const last = history[history.length - 1].weight;
+  const diff = (last - first).toFixed(1);
+  const sign = diff >= 0 ? '+' : '';
+  $('#weight-diff').textContent = `${sign}${diff} kg`;
+  $('#weight-diff').className = `text-sm font-bold ${diff >= 0 ? 'text-green-400' : 'text-blue-400'}`;
+
+  window._weightChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: history.map((h) => h.date.slice(5)),
+      datasets: [{
+        label: 'Poids (kg)',
+        data: history.map((h) => h.weight),
+        borderColor: '#ec7f13',
+        backgroundColor: 'rgba(236,127,19,0.1)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 3,
+        pointBackgroundColor: '#ec7f13',
+        borderWidth: 2,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#64748b', maxTicksLimit: 7, font: { size: 10 } }, grid: { color: 'rgba(100,116,139,0.1)' } },
+        y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: 'rgba(100,116,139,0.1)' } },
+      },
+    },
+  });
 }
 
 async function renderPRs() {
@@ -669,24 +902,24 @@ async function renderPRs() {
     const icon = MUSCLE_ICONS[pr.exercise.muscleGroup] || 'fitness_center';
     const dateStr = new Date(pr.date).toLocaleDateString('fr-FR');
     const div = document.createElement('div');
-    div.className = 'flex items-center justify-between p-4 rounded-xl bg-white/5 dark:bg-black/20 border border-slate-800';
+    div.className = 'flex items-center justify-between p-4 rounded-xl bg-slate-800/50 border border-slate-700';
     div.innerHTML = `
-      <div class="flex items-center gap-4">
-        <div class="h-10 w-10 rounded-full bg-primary/20 text-primary flex items-center justify-center">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-xl bg-primary/20 text-primary flex items-center justify-center">
           <span class="material-symbols-outlined">${icon}</span>
         </div>
         <div>
-          <p class="font-bold">${pr.exercise.name}</p>
-          <p class="text-xs text-slate-500">${dateStr}</p>
+          <p class="font-bold text-sm">${pr.exercise.name}</p>
+          <p class="text-[11px] text-slate-500">${dateStr}</p>
         </div>
       </div>
-      <p class="text-xl font-bold text-primary">${pr.weight} kg</p>
+      <p class="text-lg font-bold text-primary">${pr.weight} kg</p>
     `;
     container.appendChild(div);
   }
 
   if (prs.length === 0) {
-    container.innerHTML = '<p class="text-center text-slate-500 py-4">Aucun record encore. Commence à t\'entraîner !</p>';
+    container.innerHTML = '<p class="text-center text-slate-500 py-6 text-sm">Aucun record encore. Commence à t\'entraîner !</p>';
   }
 }
 
@@ -717,7 +950,7 @@ async function renderProgressChart() {
     window._chartInstance = new Chart(ctx, {
       type: 'line',
       data: {
-        labels: history.map((h) => h.date),
+        labels: history.map((h) => h.date.slice(5)),
         datasets: [{
           label: 'Poids max (kg)',
           data: history.map((h) => h.weight),
@@ -732,18 +965,10 @@ async function renderProgressChart() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-        },
+        plugins: { legend: { display: false } },
         scales: {
-          x: {
-            ticks: { color: '#64748b', maxTicksLimit: 6 },
-            grid: { color: 'rgba(100,116,139,0.1)' },
-          },
-          y: {
-            ticks: { color: '#64748b' },
-            grid: { color: 'rgba(100,116,139,0.1)' },
-          },
+          x: { ticks: { color: '#64748b', maxTicksLimit: 6 }, grid: { color: 'rgba(100,116,139,0.1)' } },
+          y: { ticks: { color: '#64748b' }, grid: { color: 'rgba(100,116,139,0.1)' } },
         },
       },
     });
@@ -761,7 +986,7 @@ function showToast(message, type = 'xp') {
     pr: 'bg-yellow-500/90 text-black',
     info: 'bg-blue-600/90',
   };
-  toast.className = `${colors[type] || colors.xp} text-white px-4 py-2 rounded-xl font-bold text-sm shadow-lg backdrop-blur-sm transform transition-all duration-300 translate-y-2 opacity-0`;
+  toast.className = `${colors[type] || colors.xp} text-white px-5 py-2.5 rounded-2xl font-bold text-sm shadow-xl backdrop-blur-sm transform transition-all duration-300 translate-y-2 opacity-0`;
   toast.textContent = message;
   container.appendChild(toast);
 
@@ -772,7 +997,7 @@ function showToast(message, type = 'xp') {
   setTimeout(() => {
     toast.classList.add('translate-y-2', 'opacity-0');
     setTimeout(() => toast.remove(), 300);
-  }, 2000);
+  }, 2200);
 }
 
 // ── INIT ──
