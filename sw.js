@@ -1,11 +1,11 @@
 const CACHE_NAME = 'fittrack-v1';
 const ASSETS = [
-  '/index.html',
-  '/js/db.js',
-  '/js/xp.js',
-  '/js/router.js',
-  '/js/app.js',
-  '/manifest.json',
+  './index.html',
+  './js/db.js',
+  './js/xp.js',
+  './js/router.js',
+  './js/app.js',
+  './manifest.json',
 ];
 
 self.addEventListener('install', (e) => {

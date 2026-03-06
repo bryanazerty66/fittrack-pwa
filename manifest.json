@@ -2,7 +2,7 @@
   "name": "FitTrack — Suivi Musculation & Cardio",
   "short_name": "FitTrack",
   "description": "Application de suivi d'entraînement avec gamification",
-  "start_url": "/index.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#221910",
   "theme_color": "#ec7f13",

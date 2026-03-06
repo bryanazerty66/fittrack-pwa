@@ -796,7 +796,7 @@ async function initApp() {
   $('#finish-workout-btn')?.addEventListener('click', finishWorkout);
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }
 
