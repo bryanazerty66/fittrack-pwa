@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html class="dark" lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="theme-color" content="#ec7f13"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <title>FitTrack — Suivi Musculation</title>
+  <link rel="manifest" href="manifest.json"/>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#ec7f13",
+            "background-light": "#f8f7f6",
+            "background-dark": "#221910",
+          },
+          fontFamily: {
+            "display": ["Lexend", "sans-serif"]
+          },
+          borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+        },
+      },
+    }
+  </script>
+  <style>
+    body { min-height: 100dvh; }
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom, 1.5rem); }
+    .pt-safe { padding-top: env(safe-area-inset-top, 0); }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .page-view { min-height: calc(100dvh - 5rem); }
+  </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden antialiased">
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- PAGE: HOME (Dashboard)                 -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="page-home" class="page-view hidden flex flex-col pb-24">
+    <div class="flex items-center p-4 pb-2 justify-between">
+      <h2 class="text-lg font-bold leading-tight tracking-[-0.015em] flex-1">FitTrack</h2>
+      <button onclick="Router.navigate('profile')" class="flex items-center justify-center overflow-hidden rounded-full h-10 w-10 bg-primary/20 text-primary">
+        <span class="material-symbols-outlined">account_circle</span>
+      </button>
+    </div>
+
+    <h1 id="home-greeting" class="text-[28px] font-bold leading-tight px-4 text-left pt-2 pb-0">Bonjour !</h1>
+    <p id="home-subtitle" class="text-slate-500 dark:text-slate-400 text-sm font-medium leading-normal pb-4 px-4"></p>
+
+    <!-- XP Bar -->
+    <div class="px-4 pb-4">
+      <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden">
+        <div id="home-xp-bar" class="bg-gradient-to-r from-primary to-yellow-500 h-3 rounded-full transition-all duration-700" style="width: 0%"></div>
+      </div>
+      <p id="home-xp-text" class="text-xs text-slate-500 mt-1"></p>
+    </div>
+
+    <!-- Weekly Progress -->
+    <div class="px-4 pb-6">
+      <div class="flex justify-between items-end mb-3">
+        <h3 class="text-lg font-bold leading-tight tracking-[-0.015em]">Progression Semaine</h3>
+        <span id="home-week-count" class="text-primary text-sm font-medium">0/7 jours</span>
+      </div>
+      <div id="home-week" class="flex justify-between gap-2"></div>
+    </div>
+
+    <!-- Today's Workout Card -->
+    <div class="px-4 pb-6 flex-1">
+      <h3 class="text-lg font-bold leading-tight tracking-[-0.015em] pb-3">Séance du Jour</h3>
+      <div class="rounded-xl overflow-hidden relative bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 p-5">
+        <div class="flex justify-between items-start">
+          <div>
+            <span id="home-workout-type" class="inline-block px-2 py-1 bg-primary/20 text-primary text-xs font-bold rounded mb-2"></span>
+            <h4 id="home-workout-label" class="text-xl font-bold"></h4>
+          </div>
+          <button id="home-start-btn" class="h-12 w-12 rounded-full bg-primary text-white flex items-center justify-center hover:bg-primary/90 transition-colors shadow-lg shadow-primary/20">
+            <span class="material-symbols-outlined text-2xl">play_arrow</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Stats -->
+    <div class="px-4 pb-6">
+      <div class="grid grid-cols-2 gap-4">
+        <div class="bg-slate-100 dark:bg-slate-800/50 rounded-xl p-4 flex flex-col gap-2">
+          <div class="flex items-center gap-2 text-primary">
+            <span class="material-symbols-outlined">scale</span>
+            <span class="text-sm font-medium">Poids</span>
+          </div>
+          <div class="flex items-end gap-1">
+            <span id="home-weight" class="text-2xl font-bold">—</span>
+            <span class="text-sm text-slate-500 mb-1">kg</span>
+          </div>
+        </div>
+        <div class="bg-slate-100 dark:bg-slate-800/50 rounded-xl p-4 flex flex-col gap-2">
+          <div class="flex items-center gap-2 text-primary">
+            <span class="material-symbols-outlined">local_fire_department</span>
+            <span class="text-sm font-medium">Streak</span>
+          </div>
+          <div class="flex items-end gap-1">
+            <span id="home-streak" class="text-2xl font-bold">0</span>
+            <span class="text-sm text-slate-500 mb-1">jours</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- PAGE: PLANNING                         -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="page-planning" class="page-view hidden flex flex-col pb-24">
+    <div class="flex items-center px-4 py-4 justify-between sticky top-0 bg-background-light/90 dark:bg-background-dark/90 backdrop-blur-md z-10 border-b border-slate-800">
+      <h2 class="text-lg font-bold leading-tight tracking-[-0.015em] flex-1 text-center">Planning Semaine</h2>
+    </div>
+
+    <div class="flex flex-col px-4 py-4 gap-3 flex-1">
+      <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Routine hebdomadaire</h3>
+      <div id="planning-list" class="flex flex-col gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Plan Editor Modal -->
+  <div id="plan-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm">
+    <div class="bg-background-dark rounded-t-2xl w-full max-w-md p-6 pb-safe border-t border-slate-700 animate-slide-up">
+      <div class="flex justify-between items-center mb-6">
+        <h3 id="plan-modal-title" class="text-lg font-bold">Modifier</h3>
+        <button id="plan-modal-close" class="text-slate-400 hover:text-white">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="flex flex-col gap-4">
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-medium text-slate-400">Nom de la séance</span>
+          <input id="plan-label-input" type="text" class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary" placeholder="Ex: Pectoraux & Triceps"/>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-medium text-slate-400">Type de session</span>
+          <select id="plan-type-select" class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary">
+            <option value="muscu">Musculation</option>
+            <option value="cardio">Cardio</option>
+            <option value="mixte">Mixte</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input id="plan-rest-toggle" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-primary focus:ring-primary"/>
+          <span class="text-sm font-medium">Jour de repos</span>
+        </label>
+        <button id="plan-save-btn" class="w-full bg-primary text-white font-bold py-3 rounded-xl mt-2 hover:bg-primary/90 transition-colors">
+          Sauvegarder
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- PAGE: EXERCISES                        -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="page-exercises" class="page-view hidden flex flex-col pb-24">
+    <div class="sticky top-0 z-10 bg-background-light dark:bg-background-dark pt-safe">
+      <div class="flex items-center p-4 justify-center">
+        <h1 class="text-xl font-bold leading-tight text-center">Bibliothèque</h1>
+      </div>
+      <div class="px-4 pb-3">
+        <div class="flex w-full items-stretch rounded-xl h-12 bg-black/5 dark:bg-white/5 border border-white/10 overflow-hidden focus-within:border-primary transition-colors">
+          <div class="flex items-center justify-center pl-4 text-slate-500">
+            <span class="material-symbols-outlined">search</span>
+          </div>
+          <input id="exercise-search" class="w-full flex-1 bg-transparent border-none text-white focus:ring-0 placeholder:text-slate-500 px-3 text-base font-medium outline-none" placeholder="Rechercher un exercice..." type="text"/>
+        </div>
+      </div>
+    </div>
+
+    <div id="exercises-filters" class="flex overflow-x-auto gap-2 px-4 pb-4 hide-scrollbar"></div>
+    <div id="exercises-list" class="flex flex-col gap-3 px-4 flex-1"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- PAGE: WORKOUT SESSION                  -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="page-session" class="page-view hidden flex flex-col pb-28">
+    <div class="flex items-center p-4 pb-2 justify-between border-b border-primary/20 sticky top-0 bg-background-light dark:bg-background-dark z-10">
+      <button onclick="if(confirm('Quitter la séance ?')) Router.navigate('home')" class="flex size-10 shrink-0 items-center justify-center hover:bg-primary/10 rounded-full transition-colors">
+        <span class="material-symbols-outlined">arrow_back</span>
+      </button>
+      <div class="text-center flex-1">
+        <h2 id="session-title" class="text-base font-bold leading-tight"></h2>
+        <span id="session-type-badge" class="text-xs text-primary font-medium"></span>
+      </div>
+      <div class="w-10"></div>
+    </div>
+
+    <!-- Timer -->
+    <div class="flex items-center justify-center gap-4 py-4 px-4">
+      <span class="material-symbols-outlined text-primary text-2xl">timer</span>
+      <p id="session-timer" class="text-3xl font-bold text-primary font-mono tracking-wider">00:00:00</p>
+    </div>
+
+    <!-- Rest Timer -->
+    <div class="px-4 pb-4 flex justify-center">
+      <button id="session-rest-btn" class="flex items-center gap-2 bg-primary/20 text-primary px-5 py-2.5 rounded-full font-medium text-sm hover:bg-primary/30 transition-colors">
+        <span class="material-symbols-outlined text-sm">timer</span> Repos : 01:30
+      </button>
+    </div>
+
+    <!-- Exercises -->
+    <div id="session-exercises" class="flex flex-col gap-4 px-4 flex-1"></div>
+
+    <!-- Finish Button -->
+    <div class="fixed bottom-0 left-0 right-0 p-4 bg-background-light dark:bg-background-dark border-t border-primary/10 shadow-[0_-4px_20px_rgba(0,0,0,0.3)]">
+      <button id="finish-workout-btn" class="w-full bg-primary hover:bg-primary/90 text-white font-bold text-lg py-4 rounded-xl shadow-lg shadow-primary/20 transition-all flex justify-center items-center gap-2 active:scale-[0.98]">
+        <span class="material-symbols-outlined">flag</span>
+        Terminer la séance
+      </button>
+    </div>
+  </div>
+
+  <!-- Workout Summary Modal -->
+  <div id="summary-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+    <div class="bg-background-dark rounded-2xl w-full max-w-sm p-6 border border-primary/20 text-center">
+      <div class="text-5xl mb-4">💪</div>
+      <h2 class="text-2xl font-bold mb-6">Séance terminée !</h2>
+
+      <div class="grid grid-cols-3 gap-3 mb-6">
+        <div class="bg-slate-800 rounded-xl p-3">
+          <p id="summary-duration" class="text-xl font-bold text-primary">0</p>
+          <p class="text-xs text-slate-500 mt-1">Durée</p>
+        </div>
+        <div class="bg-slate-800 rounded-xl p-3">
+          <p id="summary-sets" class="text-xl font-bold text-primary">0</p>
+          <p class="text-xs text-slate-500 mt-1">Séries</p>
+        </div>
+        <div class="bg-slate-800 rounded-xl p-3">
+          <p id="summary-xp" class="text-xl font-bold text-yellow-400">+0</p>
+          <p class="text-xs text-slate-500 mt-1">XP</p>
+        </div>
+      </div>
+
+      <div id="summary-levelup" class="hidden bg-gradient-to-r from-yellow-500/20 to-primary/20 rounded-xl p-4 mb-6 border border-yellow-500/30">
+        <p class="text-lg font-bold text-yellow-400">⬆️ Level Up !</p>
+        <p class="text-sm text-slate-300">Tu es maintenant niveau <span id="summary-new-level" class="font-bold text-primary">0</span></p>
+      </div>
+
+      <button id="summary-close" class="w-full bg-primary text-white font-bold py-3 rounded-xl hover:bg-primary/90 transition-colors">
+        Continuer
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- PAGE: PROFILE & STATS                  -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="page-profile" class="page-view hidden flex flex-col pb-24">
+    <header class="flex items-center p-4 pb-2 justify-between sticky top-0 bg-background-light/90 dark:bg-background-dark/90 backdrop-blur z-10 border-b border-primary/10">
+      <h1 class="text-lg font-bold leading-tight tracking-tight flex-1 text-center">Profil & Stats</h1>
+      <button id="profile-edit-btn" class="flex size-10 items-center justify-center text-slate-400 hover:text-primary transition-colors">
+        <span class="material-symbols-outlined">edit</span>
+      </button>
+    </header>
+
+    <main class="flex-1 overflow-y-auto">
+      <!-- Profile Header -->
+      <section class="flex flex-col items-center gap-3 p-6 pt-4">
+        <div class="h-24 w-24 rounded-full bg-gradient-to-br from-primary/40 to-primary/10 border-4 border-primary/20 flex items-center justify-center">
+          <span class="material-symbols-outlined text-primary text-5xl">person</span>
+        </div>
+        <div class="text-center">
+          <h2 id="profile-name" class="text-2xl font-bold">Athlète</h2>
+          <p id="profile-level" class="text-primary font-medium mt-1">Niveau 0</p>
+        </div>
+        <!-- XP Bar -->
+        <div class="w-full max-w-xs">
+          <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden">
+            <div id="profile-xp-bar" class="bg-gradient-to-r from-primary to-yellow-500 h-3 rounded-full transition-all duration-700" style="width: 0%"></div>
+          </div>
+          <p id="profile-xp-text" class="text-xs text-slate-500 mt-1 text-center">0 / 100 XP</p>
+        </div>
+      </section>
+
+      <!-- Stats Cards -->
+      <section class="px-4 py-2">
+        <div class="flex flex-wrap gap-3">
+          <div class="flex flex-1 flex-col gap-1 rounded-xl bg-primary/10 border border-primary/20 p-4 items-center text-center min-w-[90px]">
+            <span class="material-symbols-outlined text-primary mb-1">monitor_weight</span>
+            <p class="text-2xl font-bold leading-tight"><span id="profile-weight">—</span> <span class="text-sm font-medium text-slate-500">kg</span></p>
+            <p class="text-slate-400 text-xs font-medium uppercase tracking-wide">Poids</p>
+          </div>
+          <div class="flex flex-1 flex-col gap-1 rounded-xl bg-primary/10 border border-primary/20 p-4 items-center text-center min-w-[90px]">
+            <span class="material-symbols-outlined text-primary mb-1">local_fire_department</span>
+            <p class="text-2xl font-bold leading-tight"><span id="profile-streak">0</span></p>
+            <p class="text-slate-400 text-xs font-medium uppercase tracking-wide">Streak</p>
+          </div>
+          <div class="flex flex-1 flex-col gap-1 rounded-xl bg-primary/10 border border-primary/20 p-4 items-center text-center min-w-[90px]">
+            <span class="material-symbols-outlined text-primary mb-1">calendar_month</span>
+            <p class="text-2xl font-bold leading-tight"><span id="profile-month-sessions">0</span></p>
+            <p class="text-slate-400 text-xs font-medium uppercase tracking-wide">Ce mois</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Personal Records -->
+      <section class="px-4 py-6">
+        <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">emoji_events</span>
+          Records Personnels
+        </h3>
+        <div id="profile-prs" class="flex flex-col gap-3"></div>
+      </section>
+
+      <!-- Progression Chart -->
+      <section class="px-4 py-4 mb-8">
+        <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">monitoring</span>
+          Courbe de Progression
+        </h3>
+        <select id="chart-exercise-select" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary mb-4">
+          <option value="">Choisis un exercice</option>
+        </select>
+        <div class="relative h-56 bg-slate-800/50 rounded-xl p-3 border border-slate-700">
+          <canvas id="progress-chart"></canvas>
+          <p class="chart-placeholder absolute inset-0 flex items-center justify-center text-slate-500 text-sm">Sélectionne un exercice pour voir ta progression</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Profile Edit Modal -->
+  <div id="profile-edit-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm">
+    <div class="bg-background-dark rounded-t-2xl w-full max-w-md p-6 pb-safe border-t border-slate-700">
+      <div class="flex justify-between items-center mb-6">
+        <h3 class="text-lg font-bold">Modifier le profil</h3>
+        <button id="profile-edit-close" class="text-slate-400 hover:text-white">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="flex flex-col gap-4">
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-medium text-slate-400">Nom</span>
+          <input id="edit-name" type="text" class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary"/>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-medium text-slate-400">Poids (kg)</span>
+          <input id="edit-weight" type="number" class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary"/>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-sm font-medium text-slate-400">Taille (cm)</span>
+          <input id="edit-height" type="number" class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:ring-primary focus:border-primary"/>
+        </label>
+        <button id="profile-edit-save" class="w-full bg-primary text-white font-bold py-3 rounded-xl mt-2 hover:bg-primary/90 transition-colors">
+          Sauvegarder
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- TOAST CONTAINER                        -->
+  <!-- ═══════════════════════════════════════ -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 items-center pointer-events-none"></div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- BOTTOM NAVIGATION                      -->
+  <!-- ═══════════════════════════════════════ -->
+  <nav class="fixed bottom-0 left-0 right-0 flex border-t border-slate-200 dark:border-slate-800 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-lg px-2 pb-safe pt-2 z-50">
+    <a data-nav="home" onclick="Router.navigate('home')" class="flex flex-1 flex-col items-center justify-end gap-1 py-1 cursor-pointer text-primary transition-colors">
+      <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+      <p class="text-[10px] font-bold leading-normal tracking-wide">Accueil</p>
+    </a>
+    <a data-nav="planning" onclick="Router.navigate('planning')" class="flex flex-1 flex-col items-center justify-end gap-1 py-1 cursor-pointer text-slate-500 dark:text-slate-400 transition-colors">
+      <span class="material-symbols-outlined">calendar_month</span>
+      <p class="text-[10px] font-medium leading-normal tracking-wide">Programme</p>
+    </a>
+    <a data-nav="exercises" onclick="Router.navigate('exercises')" class="flex flex-1 flex-col items-center justify-end gap-1 py-1 cursor-pointer text-slate-500 dark:text-slate-400 transition-colors">
+      <span class="material-symbols-outlined">fitness_center</span>
+      <p class="text-[10px] font-medium leading-normal tracking-wide">Exercices</p>
+    </a>
+    <a data-nav="profile" onclick="Router.navigate('profile')" class="flex flex-1 flex-col items-center justify-end gap-1 py-1 cursor-pointer text-slate-500 dark:text-slate-400 transition-colors">
+      <span class="material-symbols-outlined">person</span>
+      <p class="text-[10px] font-medium leading-normal tracking-wide">Profil</p>
+    </a>
+  </nav>
+
+  <!-- Scripts -->
+  <script src="js/db.js"></script>
+  <script src="js/xp.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
